@@ -27,7 +27,8 @@ builder.Host.UseSerilog((context, services, loggerConfiguration) =>
         .ReadFrom.Configuration(context.Configuration)
         .ReadFrom.Services(services)
         .Enrich.FromLogContext()
-        .WriteTo.Console();
+        .WriteTo.Console(
+            outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] [{CorrelationId}] {Message:lj}{NewLine}{Exception}");
 });
 
 builder.Services.AddHttpContextAccessor();
@@ -72,12 +73,14 @@ builder.Services
 
                 var problem = new ProblemDetails
                 {
+                    Type = "https://datatracker.ietf.org/doc/html/rfc9110#section-15.5.2",
                     Status = StatusCodes.Status401Unauthorized,
                     Title = "Unauthorized",
                     Detail = "Authentication is required to access this resource.",
                     Instance = context.Request.Path
                 };
                 problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+                problem.Extensions["correlationId"] = context.HttpContext.TraceIdentifier;
 
                 await context.Response.WriteAsync(
                     JsonSerializer.Serialize(problem, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
@@ -95,12 +98,14 @@ builder.Services
 
                 var problem = new ProblemDetails
                 {
+                    Type = "https://datatracker.ietf.org/doc/html/rfc9110#section-15.5.4",
                     Status = StatusCodes.Status403Forbidden,
                     Title = "Forbidden",
                     Detail = "You do not have permission to perform this action.",
                     Instance = context.Request.Path
                 };
                 problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+                problem.Extensions["correlationId"] = context.HttpContext.TraceIdentifier;
 
                 await context.Response.WriteAsync(
                     JsonSerializer.Serialize(problem, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
@@ -152,8 +157,15 @@ if (autoMigrate && !EF.IsDesignTime)
     await DatabaseInitializer.InitializeAsync(app.Services, runSeed);
 }
 
+app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<GlobalExceptionMiddleware>();
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+{
+    options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
+    {
+        diagnosticContext.Set("CorrelationId", httpContext.TraceIdentifier);
+    };
+});
 
 var swaggerEnabled = app.Configuration.GetValue<bool?>("Swagger:Enabled")
     ?? (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Demo"));

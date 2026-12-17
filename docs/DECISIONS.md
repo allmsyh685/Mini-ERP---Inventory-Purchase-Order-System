@@ -109,3 +109,15 @@ Dokumen ini mencatat keputusan arsitektur dan asumsi teknis yang diambil sepanja
   - Konflik domain (stok kurang, over-delivery, status PO invalid) tidak pernah di-retry dan langsung di-rollback serta dipetakan ke HTTP `409 Conflict`.
   - Indeks komposit `ix_stock_movements_material_id_warehouse_id_posted_at` didefinisikan dengan `posted_at DESC` untuk mendukung query ledger Fase 4 (`CP-4.2` & `CP-4.6`) secara optimal.
 
+---
+
+## ADR-011: Correlation ID, Production ProblemDetails Hardening & Coverage Gate
+
+- **Tanggal:** 2026-12-17
+- **Status:** Diterima
+- **Konteks:** PRD §9 dan Fase 5 mewajibkan tidak ada kebocoran stack trace pada response mode Production (`CP-5.2`), korelasi log lintas request, dan code coverage minimal 70% pada `MiniErp.Domain` dan `MiniErp.Application` (`CP-5.1`).
+- **Keputusan:**
+  - `CorrelationIdMiddleware` dipasang paling depan pada pipeline HTTP: membaca header `X-Correlation-Id` (bila valid) atau membangkitkan UUID ringkas, menyematkannya ke `HttpContext.TraceIdentifier`, response header `X-Correlation-Id`, Serilog `LogContext`, serta field `correlationId` pada semua response RFC 7807 `ProblemDetails`.
+  - Di luar environment `Development` (termasuk `Production`), `GlobalExceptionMiddleware` selalu menyembunyikan detail pengecualian internal maupun stack trace dan hanya mengembalikan pesan generik `500 Internal Server Error` berformat `application/problem+json`.
+  - Uji coverage dijalankan dengan `coverlet.collector` (`XPlat Code Coverage`) dan diverifikasi terpisah maupun gabungan untuk `MiniErp.Domain` dan `MiniErp.Application` minimal `>= 70%`.
+

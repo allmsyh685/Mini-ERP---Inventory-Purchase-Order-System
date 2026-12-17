@@ -1,0 +1,254 @@
+### Mini ERP - Inventory & Purchase Order System
+### End-to-End Flow Collection (Master Data -> PO -> Approval -> GR -> Goods Issue -> Reports -> Audit)
+### Compatible with VS Code REST Client extension & JetBrains Rider HTTP Client.
+### Prerequisites:
+###   cp .env.example .env
+###   docker compose up -d --build
+
+@baseUrl = http://localhost:8080
+@adminPassword = ChangeMeAdmin123!
+@purchaserPassword = ChangeMePurchaser123!
+@approverPassword = ChangeMeApprover123!
+@warehousePassword = ChangeMeWarehouse123!
+
+### 1. Health Check (Public)
+GET {{baseUrl}}/health
+X-Correlation-Id: e2e-health-001
+
+### 2. Login as Admin
+# @name loginAdmin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "{{adminPassword}}"
+}
+
+### 3. Login as Purchaser
+# @name loginPurchaser
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "purchaser",
+  "password": "{{purchaserPassword}}"
+}
+
+### 4. Login as Approver
+# @name loginApprover
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "approver",
+  "password": "{{approverPassword}}"
+}
+
+### 5. Login as Warehouse
+# @name loginWarehouse
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "warehouse",
+  "password": "{{warehousePassword}}"
+}
+
+@adminToken = {{loginAdmin.response.body.accessToken}}
+@purchaserToken = {{loginPurchaser.response.body.accessToken}}
+@approverToken = {{loginApprover.response.body.accessToken}}
+@warehouseToken = {{loginWarehouse.response.body.accessToken}}
+
+### 6. Master Data - Create Vendor (Admin)
+# @name createVendor
+POST {{baseUrl}}/api/v1/vendors
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "VND-E2E-001",
+  "name": "PT Baja Nusantara",
+  "email": "sales@bajanusantara.co.id",
+  "phone": "+62-21-5550199",
+  "address": "Kawasan Industri Cikarang"
+}
+
+@vendorId = {{createVendor.response.body.id}}
+
+### 7. Master Data - Update Vendor (Admin, writes AuditLog with old/new jsonb)
+PUT {{baseUrl}}/api/v1/vendors/{{vendorId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "PT Baja Nusantara Tbk",
+  "email": "procurement@bajanusantara.co.id",
+  "phone": "+62-21-5550200",
+  "address": "Kawasan Industri Jababeka, Cikarang"
+}
+
+### 8. Master Data - Create Material (Admin)
+# @name createMaterial
+POST {{baseUrl}}/api/v1/materials
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "MAT-E2E-001",
+  "description": "Carbon Steel Plate 10mm",
+  "baseUom": "KG",
+  "standardPrice": 18500.00
+}
+
+@materialId = {{createMaterial.response.body.id}}
+
+### 9. Master Data - Create Warehouse (Admin)
+# @name createWarehouse
+POST {{baseUrl}}/api/v1/warehouses
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "WH-E2E-01",
+  "name": "Main Plant Warehouse"
+}
+
+@warehouseId = {{createWarehouse.response.body.id}}
+
+### 10. Purchase Order - Create Draft (Purchaser)
+# @name createPo
+POST {{baseUrl}}/api/v1/purchase-orders
+Authorization: Bearer {{purchaserToken}}
+Content-Type: application/json
+
+{
+  "vendorId": "{{vendorId}}",
+  "orderDate": "2026-12-17",
+  "notes": "Initial steel plate replenishment",
+  "items": [
+    {
+      "materialId": "{{materialId}}",
+      "orderedQty": 100,
+      "unitPrice": 18500.00,
+      "warehouseId": "{{warehouseId}}"
+    }
+  ]
+}
+
+@poId = {{createPo.response.body.id}}
+@poItemId = {{createPo.response.body.items[0].id}}
+
+### 11. Purchase Order - Submit (Purchaser: Draft -> Submitted)
+POST {{baseUrl}}/api/v1/purchase-orders/{{poId}}/submit
+Authorization: Bearer {{purchaserToken}}
+
+### 12. Purchase Order - Reject with Reason (Approver: Submitted -> Rejected)
+POST {{baseUrl}}/api/v1/purchase-orders/{{poId}}/reject
+Authorization: Bearer {{approverToken}}
+Content-Type: application/json
+
+{
+  "reason": "Please adjust unit price to negotiated contract rate."
+}
+
+### 13. Purchase Order - Reopen (Purchaser: Rejected -> Draft)
+POST {{baseUrl}}/api/v1/purchase-orders/{{poId}}/reopen
+Authorization: Bearer {{purchaserToken}}
+
+### 14. Purchase Order - Update Draft Price (Purchaser)
+# @name updatePo
+PUT {{baseUrl}}/api/v1/purchase-orders/{{poId}}
+Authorization: Bearer {{purchaserToken}}
+Content-Type: application/json
+
+{
+  "vendorId": "{{vendorId}}",
+  "orderDate": "2026-12-17",
+  "notes": "Adjusted to contract rate",
+  "items": [
+    {
+      "materialId": "{{materialId}}",
+      "orderedQty": 100,
+      "unitPrice": 17500.00,
+      "warehouseId": "{{warehouseId}}"
+    }
+  ]
+}
+
+@updatedPoItemId = {{updatePo.response.body.items[0].id}}
+
+### 15. Purchase Order - Resubmit (Purchaser: Draft -> Submitted)
+POST {{baseUrl}}/api/v1/purchase-orders/{{poId}}/submit
+Authorization: Bearer {{purchaserToken}}
+
+### 16. Purchase Order - Approve (Approver: Submitted -> Approved)
+POST {{baseUrl}}/api/v1/purchase-orders/{{poId}}/approve
+Authorization: Bearer {{approverToken}}
+
+### 17. Report - Open Purchase Orders (Before GR: Remaining = 100)
+GET {{baseUrl}}/api/v1/reports/open-purchase-orders?vendorId={{vendorId}}
+Authorization: Bearer {{purchaserToken}}
+
+### 18. Goods Receipt #1 - Partial Delivery 40 KG (Warehouse: Movement Type 101 -> PO PartiallyReceived)
+POST {{baseUrl}}/api/v1/goods-receipts
+Authorization: Bearer {{warehouseToken}}
+Content-Type: application/json
+
+{
+  "poId": "{{poId}}",
+  "postingDate": "2026-12-17",
+  "deliveryNote": "SJ-2026-0001",
+  "items": [
+    {
+      "poItemId": "{{updatedPoItemId}}",
+      "receivedQty": 40
+    }
+  ]
+}
+
+### 19. Report - Open Purchase Orders (After Partial GR: Remaining = 60)
+GET {{baseUrl}}/api/v1/reports/open-purchase-orders?vendorId={{vendorId}}
+Authorization: Bearer {{warehouseToken}}
+
+### 20. Goods Receipt #2 - Remaining Delivery 60 KG (Warehouse: Movement Type 101 -> PO Received)
+POST {{baseUrl}}/api/v1/goods-receipts
+Authorization: Bearer {{warehouseToken}}
+Content-Type: application/json
+
+{
+  "poId": "{{poId}}",
+  "postingDate": "2026-12-17",
+  "deliveryNote": "SJ-2026-0002",
+  "items": [
+    {
+      "poItemId": "{{updatedPoItemId}}",
+      "receivedQty": 60
+    }
+  ]
+}
+
+### 21. Goods Issue - Consumption 25 KG (Warehouse: Movement Type 261 -> Stock Balance = 75 KG)
+POST {{baseUrl}}/api/v1/stock/goods-issue
+Authorization: Bearer {{warehouseToken}}
+Content-Type: application/json
+
+{
+  "materialId": "{{materialId}}",
+  "warehouseId": "{{warehouseId}}",
+  "quantity": 25,
+  "notes": "Issued to production line A"
+}
+
+### 22. Stock Balances (Expected: 75 KG)
+GET {{baseUrl}}/api/v1/stock/balances?materialId={{materialId}}&warehouseId={{warehouseId}}
+Authorization: Bearer {{warehouseToken}}
+
+### 23. Stock Movements Ledger (Expected: -25 [261], +60 [101], +40 [101], sorted posted_at DESC)
+GET {{baseUrl}}/api/v1/stock/movements?materialId={{materialId}}&warehouseId={{warehouseId}}
+Authorization: Bearer {{warehouseToken}}
+
+### 24. Audit Logs (Admin Only - shows Vendor updates & PO status transitions)
+GET {{baseUrl}}/api/v1/audit-logs?entityName=PurchaseOrder&entityId={{poId}}
+Authorization: Bearer {{adminToken}}
+
