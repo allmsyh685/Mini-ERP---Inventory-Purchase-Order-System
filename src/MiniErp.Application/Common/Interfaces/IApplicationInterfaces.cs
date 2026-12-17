@@ -28,8 +28,16 @@ public interface IJwtTokenGenerator
     JwtTokenResult GenerateToken(User user);
 }
 
+public interface IDocumentNumberGenerator
+{
+    Task<string> GeneratePoNumberAsync(CancellationToken cancellationToken = default);
+}
+
 public interface IUnitOfWork
 {
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    Task ExecuteInTransactionAsync(
+        Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
 }
 

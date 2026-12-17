@@ -97,6 +97,7 @@ public interface IVendorService
 public sealed class VendorService : IVendorService
 {
     private readonly IVendorRepository _vendorRepository;
+    private readonly IPurchaseOrderRepository _purchaseOrderRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IValidator<MasterDataQuery> _queryValidator;
     private readonly IValidator<CreateVendorRequest> _createValidator;
@@ -104,12 +105,14 @@ public sealed class VendorService : IVendorService
 
     public VendorService(
         IVendorRepository vendorRepository,
+        IPurchaseOrderRepository purchaseOrderRepository,
         IUnitOfWork unitOfWork,
         IValidator<MasterDataQuery> queryValidator,
         IValidator<CreateVendorRequest> createValidator,
         IValidator<UpdateVendorRequest> updateValidator)
     {
         _vendorRepository = vendorRepository;
+        _purchaseOrderRepository = purchaseOrderRepository;
         _unitOfWork = unitOfWork;
         _queryValidator = queryValidator;
         _createValidator = createValidator;
@@ -180,6 +183,12 @@ public sealed class VendorService : IVendorService
         if (!vendor.IsActive)
         {
             return;
+        }
+
+        if (await _purchaseOrderRepository.HasOpenPurchaseOrdersForVendorAsync(id, cancellationToken))
+        {
+            throw new DomainConflictException(
+                $"Vendor '{vendor.Code}' cannot be deactivated while referenced by open purchase orders.");
         }
 
         vendor.Deactivate();

@@ -86,6 +86,7 @@ public interface IMaterialService
 public sealed class MaterialService : IMaterialService
 {
     private readonly IMaterialRepository _materialRepository;
+    private readonly IPurchaseOrderRepository _purchaseOrderRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IValidator<MasterDataQuery> _queryValidator;
     private readonly IValidator<CreateMaterialRequest> _createValidator;
@@ -93,12 +94,14 @@ public sealed class MaterialService : IMaterialService
 
     public MaterialService(
         IMaterialRepository materialRepository,
+        IPurchaseOrderRepository purchaseOrderRepository,
         IUnitOfWork unitOfWork,
         IValidator<MasterDataQuery> queryValidator,
         IValidator<CreateMaterialRequest> createValidator,
         IValidator<UpdateMaterialRequest> updateValidator)
     {
         _materialRepository = materialRepository;
+        _purchaseOrderRepository = purchaseOrderRepository;
         _unitOfWork = unitOfWork;
         _queryValidator = queryValidator;
         _createValidator = createValidator;
@@ -169,6 +172,12 @@ public sealed class MaterialService : IMaterialService
         if (!material.IsActive)
         {
             return;
+        }
+
+        if (await _purchaseOrderRepository.HasOpenPurchaseOrdersForMaterialAsync(id, cancellationToken))
+        {
+            throw new DomainConflictException(
+                $"Material '{material.Code}' cannot be deactivated while referenced by open purchase orders.");
         }
 
         material.Deactivate();

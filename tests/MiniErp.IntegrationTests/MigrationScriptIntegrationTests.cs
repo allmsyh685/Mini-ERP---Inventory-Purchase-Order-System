@@ -75,7 +75,15 @@ public sealed class MigrationScriptIntegrationTests : IClassFixture<PostgresWebA
             }
         }
 
-        tables.Should().Contain(["users", "vendors", "materials", "warehouses", "audit_logs"]);
+        tables.Should().Contain([
+            "users",
+            "vendors",
+            "materials",
+            "warehouses",
+            "purchase_orders",
+            "purchase_order_items",
+            "audit_logs"
+        ]);
     }
 }
 

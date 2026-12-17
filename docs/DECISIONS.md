@@ -83,3 +83,16 @@ Dokumen ini mencatat keputusan arsitektur dan asumsi teknis yang diambil sepanja
   - Penghapusan (`DELETE`) menerapkan soft delete (`is_active = false`, BR-12).
   - `AuditSaveChangesInterceptor` menyimpan diff kolom bisnis (`snake_case`) dalam format `jsonb` pada `audit_logs.old_values` dan `audit_logs.new_values` secara atomik dalam transaksi `SaveChangesAsync` yang sama.
 
+---
+
+## ADR-009: Validasi PO Draft vs Submit (BR-03), Concurrency `xmin` & Sequence PO
+
+- **Tanggal:** 2026-12-17
+- **Status:** Diterima
+- **Konteks:** BR-03 mewajibkan minimal 1 item serta vendor & material aktif saat **Submit** PO (`CP-2.8`), sementara pembuatan PO berstatus `Draft` dapat dipakai untuk menyimpan draft awal sebelum lengkap.
+- **Keputusan:**
+  - `POST /api/v1/purchase-orders` (Draft) memvalidasi keberadaan referensi master data (404 jika tidak ditemukan) dan memperbolehkan item kosong saat masih Draft; seluruh syarat ketat BR-03 (minimal 1 item, vendor/material/warehouse aktif) ditegakkan saat `POST /api/v1/purchase-orders/{id}/submit`.
+  - Penomoran PO memakai PostgreSQL sequence `po_number_seq` (`SELECT nextval('po_number_seq')`) dengan format `PO-{YYYY}-{000001}` agar aman terhadap duplikasi di bawah request paralel (BR-01).
+  - Optimistic concurrency pada `purchase_orders` memakai kolom sistem PostgreSQL `xmin` melalui EF Core `.IsRowVersion()` sehingga dua approval bersamaan hanya meluluskan tepat satu request dan mengembalikan `409 Conflict` untuk sisanya (CP-2.7).
+  - Sesuai diagram state machine PRD §7 dan BR-14, PO berstatus `Draft`, `Submitted`, atau `Approved` dapat di-`Cancel` selama belum memiliki Goods Receipt (`received_qty == 0`).
+

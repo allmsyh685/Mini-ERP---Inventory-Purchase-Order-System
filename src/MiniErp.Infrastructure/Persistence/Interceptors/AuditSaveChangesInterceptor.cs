@@ -93,7 +93,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 var newValues = new Dictionary<string, object?>();
                 foreach (var property in entry.Properties)
                 {
-                    if (ExcludedDiffProperties.Contains(property.Metadata.Name))
+                    if (property.Metadata.IsConcurrencyToken || ExcludedDiffProperties.Contains(property.Metadata.Name))
                     {
                         continue;
                     }
@@ -121,7 +121,9 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
                 foreach (var property in entry.Properties)
                 {
-                    if (!property.IsModified || ExcludedDiffProperties.Contains(property.Metadata.Name))
+                    if (!property.IsModified
+                        || property.Metadata.IsConcurrencyToken
+                        || ExcludedDiffProperties.Contains(property.Metadata.Name))
                     {
                         continue;
                     }
@@ -167,7 +169,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 var oldValues = new Dictionary<string, object?>();
                 foreach (var property in entry.Properties)
                 {
-                    if (ExcludedDiffProperties.Contains(property.Metadata.Name))
+                    if (property.Metadata.IsConcurrencyToken || ExcludedDiffProperties.Contains(property.Metadata.Name))
                     {
                         continue;
                     }
