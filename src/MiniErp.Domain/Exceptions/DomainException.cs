@@ -37,3 +37,11 @@ public sealed class NotFoundException : DomainException
     }
 }
 
+public sealed class UnauthorizedException : DomainException
+{
+    public UnauthorizedException(string message)
+        : base(message)
+    {
+    }
+}
+

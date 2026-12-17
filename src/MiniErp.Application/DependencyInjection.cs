@@ -1,4 +1,9 @@
+using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using MiniErp.Application.Features.Auth;
+using MiniErp.Application.Features.Materials;
+using MiniErp.Application.Features.Vendors;
+using MiniErp.Application.Features.Warehouses;
 
 namespace MiniErp.Application;
 
@@ -6,8 +11,13 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
-        // Application services and validators will be registered here starting in Phase 1.
+        services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
+
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IVendorService, VendorService>();
+        services.AddScoped<IMaterialService, MaterialService>();
+        services.AddScoped<IWarehouseService, WarehouseService>();
+
         return services;
     }
 }
-

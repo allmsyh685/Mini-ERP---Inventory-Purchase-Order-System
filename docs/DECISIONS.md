@@ -71,3 +71,15 @@ Dokumen ini mencatat keputusan arsitektur dan asumsi teknis yang diambil sepanja
   - `POST /auth/login` berada di `/auth/login` (publik, mulai Fase 1).
   - Seluruh resource bisnis lainnya berada di bawah prefix `/api/v1/...`.
 
+---
+
+## ADR-008: Immutabilitas Kode Master Data & Format Audit Log (`jsonb`)
+
+- **Tanggal:** 2026-12-17
+- **Status:** Diterima
+- **Konteks:** Pada sistem ERP (SAP LFA1/MARA/T001L), kode master data (`vendors.code`, `materials.code`, `warehouses.code`) merupakan kunci bisnis yang direferensikan lintas dokumen.
+- **Keputusan:**
+  - Kode master data dinormalisasi ke huruf besar saat pembuatan (`POST`) dan bersifat **immutable** saat pembaruan (`PUT`); `PUT` hanya mengubah atribut deskriptif (`name`, `email`, `phone`, `address`, `description`, `base_uom`, `standard_price`).
+  - Penghapusan (`DELETE`) menerapkan soft delete (`is_active = false`, BR-12).
+  - `AuditSaveChangesInterceptor` menyimpan diff kolom bisnis (`snake_case`) dalam format `jsonb` pada `audit_logs.old_values` dan `audit_logs.new_values` secara atomik dalam transaksi `SaveChangesAsync` yang sama.
+

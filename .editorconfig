@@ -24,3 +24,6 @@ dotnet_style_qualification_for_property = false:suggestion
 dotnet_style_qualification_for_method = false:suggestion
 dotnet_style_qualification_for_event = false:suggestion
 
+[**/Migrations/*.cs]
+generated_code = true
+
