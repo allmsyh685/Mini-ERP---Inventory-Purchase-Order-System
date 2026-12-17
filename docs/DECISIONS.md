@@ -96,3 +96,16 @@ Dokumen ini mencatat keputusan arsitektur dan asumsi teknis yang diambil sepanja
   - Optimistic concurrency pada `purchase_orders` memakai kolom sistem PostgreSQL `xmin` melalui EF Core `.IsRowVersion()` sehingga dua approval bersamaan hanya meluluskan tepat satu request dan mengembalikan `409 Conflict` untuk sisanya (CP-2.7).
   - Sesuai diagram state machine PRD §7 dan BR-14, PO berstatus `Draft`, `Submitted`, atau `Approved` dapat di-`Cancel` selama belum memiliki Goods Receipt (`received_qty == 0`).
 
+---
+
+## ADR-010: Transaksi Atomik Goods Receipt, Ledger Stok & Strategi Retry `xmin` (BR-08, BR-11)
+
+- **Tanggal:** 2026-12-17
+- **Status:** Diterima
+- **Konteks:** Posting Goods Receipt (tipe `101`) memperbarui `goods_receipts`, `goods_receipt_items`, `purchase_order_items`, `purchase_orders`, `stock_balances`, `stock_movements`, dan `audit_logs` secara serentak, sementara Goods Issue (tipe `261`) dapat terjadi secara paralel pada material+gudang yang sama.
+- **Keputusan:**
+  - `IUnitOfWork.ExecuteWithOptimisticConcurrencyRetryAsync` membungkus seluruh operasi GR dan Goods Issue dalam satu transaksi DB atomik dengan retry otomatis hingga **3 kali** (4 total percobaan) khusus untuk `DbUpdateConcurrencyException` (`xmin`) atau konflik insert baris pertama `ux_stock_balances_material_id_warehouse_id`.
+  - Di antara tiap retry, `DbContext.ChangeTracker.Clear()` dijalankan dan transaksi sebelumnya telah di-rollback penuh agar tidak pernah ada movement yatim (`orphan movement`) ataupun inkonsistensi ledger (`SUM(stock_movements.quantity) == stock_balances.quantity`).
+  - Konflik domain (stok kurang, over-delivery, status PO invalid) tidak pernah di-retry dan langsung di-rollback serta dipetakan ke HTTP `409 Conflict`.
+  - Indeks komposit `ix_stock_movements_material_id_warehouse_id_posted_at` didefinisikan dengan `posted_at DESC` untuk mendukung query ledger Fase 4 (`CP-4.2` & `CP-4.6`) secara optimal.
+

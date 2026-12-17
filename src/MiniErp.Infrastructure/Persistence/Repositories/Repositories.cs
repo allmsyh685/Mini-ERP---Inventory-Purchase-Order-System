@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MiniErp.Application.Common.Interfaces.Repositories;
 using MiniErp.Application.Common.Models;
+using MiniErp.Application.Features.GoodsReceipts;
 using MiniErp.Application.Features.PurchaseOrders;
 using MiniErp.Domain.Entities;
 using MiniErp.Domain.Enums;
@@ -384,9 +385,132 @@ public sealed class PurchaseOrderRepository : IPurchaseOrderRepository
         Guid purchaseOrderId,
         CancellationToken cancellationToken = default)
     {
-        // GoodsReceipt table is introduced in Phase 3; in Phase 2, check received quantities as defensive guard.
-        return _dbContext.PurchaseOrderItems.AnyAsync(
-            item => item.PurchaseOrderId == purchaseOrderId && item.ReceivedQty > 0m,
+        return _dbContext.GoodsReceipts.AnyAsync(
+            gr => gr.PurchaseOrderId == purchaseOrderId,
             cancellationToken);
+    }
+}
+
+public sealed class GoodsReceiptRepository : IGoodsReceiptRepository
+{
+    private readonly AppDbContext _dbContext;
+
+    public GoodsReceiptRepository(AppDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    public Task<GoodsReceiptDetailDto?> GetDetailByIdAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.GoodsReceipts
+            .AsNoTracking()
+            .Where(gr => gr.Id == id)
+            .Select(gr => new GoodsReceiptDetailDto(
+                gr.Id,
+                gr.GrNumber,
+                gr.PurchaseOrderId,
+                gr.PurchaseOrder!.PoNumber,
+                gr.PurchaseOrder.Status.ToString(),
+                gr.PostingDate,
+                gr.DeliveryNote,
+                gr.PostedBy,
+                gr.Items
+                    .OrderBy(i => i.PurchaseOrderItem!.LineNo)
+                    .Select(i => new GoodsReceiptItemDto(
+                        i.Id,
+                        i.PurchaseOrderItemId,
+                        i.PurchaseOrderItem!.LineNo,
+                        i.PurchaseOrderItem.MaterialId,
+                        i.PurchaseOrderItem.Material!.Code,
+                        i.PurchaseOrderItem.Material.Description,
+                        i.PurchaseOrderItem.WarehouseId,
+                        i.PurchaseOrderItem.Warehouse!.Code,
+                        i.ReceivedQty))
+                    .ToList(),
+                gr.CreatedAt,
+                gr.CreatedBy))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<GoodsReceiptSummaryDto> Items, int TotalCount)> GetPagedAsync(
+        GoodsReceiptQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var dbQuery = _dbContext.GoodsReceipts.AsNoTracking().AsQueryable();
+
+        if (query.PoId.HasValue)
+        {
+            dbQuery = dbQuery.Where(gr => gr.PurchaseOrderId == query.PoId.Value);
+        }
+
+        if (query.FromDate.HasValue)
+        {
+            dbQuery = dbQuery.Where(gr => gr.PostingDate >= query.FromDate.Value);
+        }
+
+        if (query.ToDate.HasValue)
+        {
+            dbQuery = dbQuery.Where(gr => gr.PostingDate <= query.ToDate.Value);
+        }
+
+        var totalCount = await dbQuery.CountAsync(cancellationToken);
+
+        var items = await dbQuery
+            .OrderByDescending(gr => gr.CreatedAt)
+            .ThenByDescending(gr => gr.GrNumber)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(gr => new GoodsReceiptSummaryDto(
+                gr.Id,
+                gr.GrNumber,
+                gr.PurchaseOrderId,
+                gr.PurchaseOrder!.PoNumber,
+                gr.PostingDate,
+                gr.DeliveryNote,
+                gr.PostedBy,
+                gr.Items.Count,
+                gr.Items.Sum(i => i.ReceivedQty),
+                gr.CreatedAt,
+                gr.CreatedBy))
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+    public async Task AddAsync(GoodsReceipt goodsReceipt, CancellationToken cancellationToken = default)
+    {
+        await _dbContext.GoodsReceipts.AddAsync(goodsReceipt, cancellationToken);
+    }
+}
+
+public sealed class StockRepository : IStockRepository
+{
+    private readonly AppDbContext _dbContext;
+
+    public StockRepository(AppDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    public Task<StockBalance?> GetBalanceAsync(
+        Guid materialId,
+        Guid warehouseId,
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.StockBalances.FirstOrDefaultAsync(
+            x => x.MaterialId == materialId && x.WarehouseId == warehouseId,
+            cancellationToken);
+    }
+
+    public async Task AddBalanceAsync(StockBalance balance, CancellationToken cancellationToken = default)
+    {
+        await _dbContext.StockBalances.AddAsync(balance, cancellationToken);
+    }
+
+    public async Task AddMovementAsync(StockMovement movement, CancellationToken cancellationToken = default)
+    {
+        await _dbContext.StockMovements.AddAsync(movement, cancellationToken);
     }
 }

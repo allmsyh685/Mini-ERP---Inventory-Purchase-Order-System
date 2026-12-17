@@ -1,8 +1,10 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using MiniErp.Application.Features.Auth;
+using MiniErp.Application.Features.GoodsReceipts;
 using MiniErp.Application.Features.Materials;
 using MiniErp.Application.Features.PurchaseOrders;
+using MiniErp.Application.Features.Stock;
 using MiniErp.Application.Features.Vendors;
 using MiniErp.Application.Features.Warehouses;
 
@@ -19,6 +21,8 @@ public static class DependencyInjection
         services.AddScoped<IMaterialService, MaterialService>();
         services.AddScoped<IWarehouseService, WarehouseService>();
         services.AddScoped<IPurchaseOrderService, PurchaseOrderService>();
+        services.AddScoped<IGoodsReceiptService, GoodsReceiptService>();
+        services.AddScoped<IStockService, StockService>();
 
         return services;
     }

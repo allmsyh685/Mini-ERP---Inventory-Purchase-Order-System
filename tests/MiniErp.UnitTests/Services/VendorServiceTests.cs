@@ -87,6 +87,14 @@ public sealed class VendorServiceTests
         {
             return operation(cancellationToken);
         }
+
+        public Task ExecuteWithOptimisticConcurrencyRetryAsync(
+            Func<CancellationToken, Task> operation,
+            int maxRetries = 3,
+            CancellationToken cancellationToken = default)
+        {
+            return operation(cancellationToken);
+        }
     }
 
     private sealed class InMemoryVendorRepository : IVendorRepository

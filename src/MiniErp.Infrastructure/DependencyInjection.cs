@@ -7,6 +7,7 @@ using MiniErp.Application.Common.Interfaces.Repositories;
 using MiniErp.Infrastructure.Persistence;
 using MiniErp.Infrastructure.Persistence.Interceptors;
 using MiniErp.Infrastructure.Persistence.Repositories;
+using MiniErp.Infrastructure.Procurement;
 using MiniErp.Infrastructure.Security;
 
 namespace MiniErp.Infrastructure;
@@ -24,6 +25,7 @@ public static class DependencyInjection
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddSingleton<IProcurementSettings, ProcurementSettings>();
         services.AddScoped<AuditSaveChangesInterceptor>();
 
         services.AddDbContext<AppDbContext>((serviceProvider, options) =>
@@ -45,6 +47,8 @@ public static class DependencyInjection
         services.AddScoped<IMaterialRepository, MaterialRepository>();
         services.AddScoped<IWarehouseRepository, WarehouseRepository>();
         services.AddScoped<IPurchaseOrderRepository, PurchaseOrderRepository>();
+        services.AddScoped<IGoodsReceiptRepository, GoodsReceiptRepository>();
+        services.AddScoped<IStockRepository, StockRepository>();
 
         var healthChecksBuilder = services.AddHealthChecks();
 

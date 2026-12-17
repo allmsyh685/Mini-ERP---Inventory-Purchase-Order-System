@@ -31,6 +31,12 @@ public interface IJwtTokenGenerator
 public interface IDocumentNumberGenerator
 {
     Task<string> GeneratePoNumberAsync(CancellationToken cancellationToken = default);
+    Task<string> GenerateGrNumberAsync(CancellationToken cancellationToken = default);
+}
+
+public interface IProcurementSettings
+{
+    decimal OverDeliveryTolerancePercent { get; }
 }
 
 public interface IUnitOfWork
@@ -38,6 +44,10 @@ public interface IUnitOfWork
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task ExecuteInTransactionAsync(
         Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    Task ExecuteWithOptimisticConcurrencyRetryAsync(
+        Func<CancellationToken, Task> operation,
+        int maxRetries = 3,
         CancellationToken cancellationToken = default);
 }
 

@@ -82,6 +82,10 @@ public sealed class MigrationScriptIntegrationTests : IClassFixture<PostgresWebA
             "warehouses",
             "purchase_orders",
             "purchase_order_items",
+            "goods_receipts",
+            "goods_receipt_items",
+            "stock_balances",
+            "stock_movements",
             "audit_logs"
         ]);
     }

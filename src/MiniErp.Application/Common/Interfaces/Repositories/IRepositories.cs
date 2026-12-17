@@ -1,4 +1,5 @@
 using MiniErp.Application.Common.Models;
+using MiniErp.Application.Features.GoodsReceipts;
 using MiniErp.Application.Features.PurchaseOrders;
 using MiniErp.Domain.Entities;
 
@@ -58,4 +59,23 @@ public interface IPurchaseOrderRepository
     Task<bool> HasOpenPurchaseOrdersForVendorAsync(Guid vendorId, CancellationToken cancellationToken = default);
     Task<bool> HasOpenPurchaseOrdersForMaterialAsync(Guid materialId, CancellationToken cancellationToken = default);
     Task<bool> HasGoodsReceiptsAsync(Guid purchaseOrderId, CancellationToken cancellationToken = default);
+}
+
+public interface IGoodsReceiptRepository
+{
+    Task<GoodsReceiptDetailDto?> GetDetailByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<(IReadOnlyList<GoodsReceiptSummaryDto> Items, int TotalCount)> GetPagedAsync(
+        GoodsReceiptQuery query,
+        CancellationToken cancellationToken = default);
+    Task AddAsync(GoodsReceipt goodsReceipt, CancellationToken cancellationToken = default);
+}
+
+public interface IStockRepository
+{
+    Task<StockBalance?> GetBalanceAsync(
+        Guid materialId,
+        Guid warehouseId,
+        CancellationToken cancellationToken = default);
+    Task AddBalanceAsync(StockBalance balance, CancellationToken cancellationToken = default);
+    Task AddMovementAsync(StockMovement movement, CancellationToken cancellationToken = default);
 }
