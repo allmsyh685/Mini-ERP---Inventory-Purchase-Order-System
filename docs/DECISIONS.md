@@ -1,0 +1,73 @@
+# Architectural Decision Records (ADR)
+
+Dokumen ini mencatat keputusan arsitektur dan asumsi teknis yang diambil sepanjang pengembangan **Mini ERP - Inventory & Purchase Order System**.
+
+---
+
+## ADR-001: Runtime .NET 10 LTS
+
+- **Tanggal:** 2026-12-16
+- **Status:** Diterima
+- **Konteks:** PRD menetapkan target `.NET 10 LTS` (dengan fallback `.NET 8 LTS` bila SDK tidak tersedia).
+- **Keputusan:** Menggunakan `.NET 10 LTS` (`net10.0`) karena SDK `10.0.116` tersedia resmi pada lingkungan pengembangan Ubuntu 24.04.4 LTS maupun Docker (`mcr.microsoft.com/dotnet/sdk:10.0` dan `aspnet:10.0-alpine`).
+- **Konsekuensi:** Memanfaatkan fitur performa terbaru .NET 10 dan dukungan LTS, serta konsisten antara lokal, Docker, dan GitHub Actions.
+
+---
+
+## ADR-002: ASP.NET Core Controllers (Bukan Minimal API)
+
+- **Tanggal:** 2026-12-16
+- **Status:** Diterima
+- **Konteks:** PRD §3 memperbolehkan memilih Controllers atau Minimal API secara konsisten.
+- **Keputusan:** Menggunakan **ASP.NET Core Controllers** (`AddControllers()` / `MapControllers()`) di `MiniErp.Api`.
+- **Alasan:** Struktur controller dengan atribut `[Authorize(Roles = ...)]`, `[ProducesResponseType]`, dan pemisahan tegas dari Application Services lebih jelas untuk domain ERP berskala enterprise. Controller tidak boleh berisi logika bisnis.
+
+---
+
+## ADR-003: Ruang Lingkup Endpoint User (Ketat Mengikuti PRD §8)
+
+- **Tanggal:** 2026-12-16
+- **Status:** Diterima
+- **Konteks:** PRD §5 menyebut Admin mengelola user & master data, tetapi spesifikasi API PRD §8 tidak mencantumkan endpoint `/users` dan menetapkan 4 user seed (`admin`, `purchaser`, `approver`, `warehouse`).
+- **Keputusan:** Mengikuti tabel API PRD §8 secara ketat (tanpa endpoint `/api/v1/users`) dan menggunakan 4 user seed berbasis environment variable untuk menjaga ruang lingkup tetap fokus pada alur utama SAP MM.
+- **Konsekuensi:** Mengurangi scope creep; manajemen user lewat API dapat ditambahkan nanti bila diperlukan di luar scope inti.
+
+---
+
+## ADR-004: Layered Clean Architecture Tanpa MediatR
+
+- **Tanggal:** 2026-12-16
+- **Status:** Diterima
+- **Konteks:** PRD §4 meminta Clean Architecture sederhana tanpa MediatR, dengan arah dependensi `Domain <- Application <- Infrastructure <- Api`.
+- **Keputusan:** Menggunakan Application Services biasa dengan interface abstraksi di `MiniErp.Application` dan implementasi di `MiniErp.Infrastructure`. Batas dependensi dijaga oleh automated Architecture Test di `MiniErp.UnitTests` (`CP-0.4`).
+
+---
+
+## ADR-005: Integration Testing Menggunakan Testcontainers PostgreSQL 16
+
+- **Tanggal:** 2026-12-16
+- **Status:** Diterima
+- **Konteks:** PRD §2 poin 6 melarang EF Core InMemory provider karena tidak mereplikasi perilaku PostgreSQL (`xmin`, sequence, `CHECK` constraint, `jsonb`, transaksi & `EXPLAIN`).
+- **Keputusan:** Seluruh integration test di `MiniErp.IntegrationTests` menggunakan `WebApplicationFactory<Program>` dipadukan dengan `Testcontainers.PostgreSql` image `postgres:16-alpine`.
+
+---
+
+## ADR-006: FluentAssertions v7 (Apache-2.0)
+
+- **Tanggal:** 2026-12-16
+- **Status:** Diterima
+- **Konteks:** PRD §3 menentukan xUnit + FluentAssertions. Mulai v8, FluentAssertions beralih ke lisensi komersial untuk penggunaan korporat.
+- **Keputusan:** Mengunci `FluentAssertions` pada versi `7.2.0` (lisensi Apache-2.0) agar aman untuk portofolio publik dan bebas peringatan lisensi.
+
+---
+
+## ADR-007: Konvensi Path Endpoint
+
+- **Tanggal:** 2026-12-16
+- **Status:** Diterima
+- **Konteks:** PRD §8 menetapkan semua endpoint memakai prefix `/api/v1` kecuali login (`POST /auth/login`), dan checkpoint `CP-0.3` / `CP-6.6` memanggil `GET /health`.
+- **Keputusan:**
+  - `GET /health` berada di root path `/health` (publik).
+  - `POST /auth/login` berada di `/auth/login` (publik, mulai Fase 1).
+  - Seluruh resource bisnis lainnya berada di bawah prefix `/api/v1/...`.
+

@@ -1,0 +1,42 @@
+# Project-specific local-only files (PRD & AI agent skills)
+PRD - Mini ERP Inventory & Purchase Order System.md
+PRD*.md
+.agents/
+.agent/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# .NET build outputs & artifacts
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+publish/
+artifacts/
+
+# Test results & coverage
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+coverage.cobertura.xml
+
+# Visual Studio / Rider / VS Code user files
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
