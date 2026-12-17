@@ -7,7 +7,7 @@ using Testcontainers.PostgreSql;
 
 namespace MiniErp.IntegrationTests.Infrastructure;
 
-public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime
+public class PostgresWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string TestAdminPassword = "TestAdminPassword123!";
     public const string TestPurchaserPassword = "TestPurchaserPassword123!";

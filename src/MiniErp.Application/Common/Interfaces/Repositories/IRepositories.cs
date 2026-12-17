@@ -1,6 +1,9 @@
 using MiniErp.Application.Common.Models;
+using MiniErp.Application.Features.AuditLogs;
 using MiniErp.Application.Features.GoodsReceipts;
 using MiniErp.Application.Features.PurchaseOrders;
+using MiniErp.Application.Features.Reports;
+using MiniErp.Application.Features.Stock;
 using MiniErp.Domain.Entities;
 
 namespace MiniErp.Application.Common.Interfaces.Repositories;
@@ -78,4 +81,24 @@ public interface IStockRepository
         CancellationToken cancellationToken = default);
     Task AddBalanceAsync(StockBalance balance, CancellationToken cancellationToken = default);
     Task AddMovementAsync(StockMovement movement, CancellationToken cancellationToken = default);
+    Task<(IReadOnlyList<StockBalanceDto> Items, int TotalCount)> GetBalancesPagedAsync(
+        StockBalanceQuery query,
+        CancellationToken cancellationToken = default);
+    Task<(IReadOnlyList<StockMovementDto> Items, int TotalCount)> GetMovementsPagedAsync(
+        StockMovementQuery query,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IReportRepository
+{
+    Task<(IReadOnlyList<OpenPurchaseOrderDto> Items, int TotalCount)> GetOpenPurchaseOrdersPagedAsync(
+        OpenPurchaseOrdersQuery query,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IAuditLogRepository
+{
+    Task<(IReadOnlyList<AuditLogDto> Items, int TotalCount)> GetPagedAsync(
+        AuditLogQuery query,
+        CancellationToken cancellationToken = default);
 }

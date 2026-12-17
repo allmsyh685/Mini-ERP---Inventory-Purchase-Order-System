@@ -1,8 +1,12 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MiniErp.Application.Common.Interfaces.Repositories;
 using MiniErp.Application.Common.Models;
+using MiniErp.Application.Features.AuditLogs;
 using MiniErp.Application.Features.GoodsReceipts;
 using MiniErp.Application.Features.PurchaseOrders;
+using MiniErp.Application.Features.Reports;
+using MiniErp.Application.Features.Stock;
 using MiniErp.Domain.Entities;
 using MiniErp.Domain.Enums;
 
@@ -512,5 +516,285 @@ public sealed class StockRepository : IStockRepository
     public async Task AddMovementAsync(StockMovement movement, CancellationToken cancellationToken = default)
     {
         await _dbContext.StockMovements.AddAsync(movement, cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<StockBalanceDto> Items, int TotalCount)> GetBalancesPagedAsync(
+        StockBalanceQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var dbQuery = _dbContext.StockBalances.AsNoTracking().AsQueryable();
+
+        if (query.MaterialId.HasValue)
+        {
+            dbQuery = dbQuery.Where(x => x.MaterialId == query.MaterialId.Value);
+        }
+
+        if (query.WarehouseId.HasValue)
+        {
+            dbQuery = dbQuery.Where(x => x.WarehouseId == query.WarehouseId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var pattern = $"%{query.Search.Trim()}%";
+            dbQuery = dbQuery.Where(x =>
+                EF.Functions.ILike(x.Material!.Code, pattern) ||
+                EF.Functions.ILike(x.Material.Description, pattern) ||
+                EF.Functions.ILike(x.Warehouse!.Code, pattern) ||
+                EF.Functions.ILike(x.Warehouse.Name, pattern));
+        }
+
+        var totalCount = await dbQuery.CountAsync(cancellationToken);
+
+        var items = await dbQuery
+            .OrderBy(x => x.Material!.Code)
+            .ThenBy(x => x.Warehouse!.Code)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(x => new StockBalanceDto(
+                x.Id,
+                x.MaterialId,
+                x.Material!.Code,
+                x.Material.Description,
+                x.Material.BaseUom,
+                x.WarehouseId,
+                x.Warehouse!.Code,
+                x.Warehouse.Name,
+                x.Quantity,
+                x.UpdatedAt))
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+    public async Task<(IReadOnlyList<StockMovementDto> Items, int TotalCount)> GetMovementsPagedAsync(
+        StockMovementQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var dbQuery = _dbContext.StockMovements.AsNoTracking().AsQueryable();
+
+        if (query.MaterialId.HasValue)
+        {
+            dbQuery = dbQuery.Where(x => x.MaterialId == query.MaterialId.Value);
+        }
+
+        if (query.WarehouseId.HasValue)
+        {
+            dbQuery = dbQuery.Where(x => x.WarehouseId == query.WarehouseId.Value);
+        }
+
+        if (query.MovementType.HasValue)
+        {
+            dbQuery = dbQuery.Where(x => x.MovementType == query.MovementType.Value);
+        }
+
+        if (query.FromDate.HasValue)
+        {
+            var fromUtc = query.FromDate.Value.ToUniversalTime();
+            dbQuery = dbQuery.Where(x => x.PostedAt >= fromUtc);
+        }
+
+        if (query.ToDate.HasValue)
+        {
+            var toUtc = query.ToDate.Value.ToUniversalTime();
+            dbQuery = dbQuery.Where(x => x.PostedAt <= toUtc);
+        }
+
+        var totalCount = await dbQuery.CountAsync(cancellationToken);
+
+        var items = await dbQuery
+            .OrderByDescending(x => x.PostedAt)
+            .ThenByDescending(x => x.Id)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(x => new StockMovementDto(
+                x.Id,
+                x.MaterialId,
+                x.Material!.Code,
+                x.Material.Description,
+                x.WarehouseId,
+                x.Warehouse!.Code,
+                x.Warehouse.Name,
+                (int)x.MovementType,
+                x.MovementType.ToString(),
+                x.Quantity,
+                x.ReferenceType,
+                x.ReferenceId,
+                x.PostedAt,
+                x.PostedBy))
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+}
+
+public sealed class ReportRepository : IReportRepository
+{
+    private readonly AppDbContext _dbContext;
+
+    public ReportRepository(AppDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    public async Task<(IReadOnlyList<OpenPurchaseOrderDto> Items, int TotalCount)> GetOpenPurchaseOrdersPagedAsync(
+        OpenPurchaseOrdersQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var dbQuery = _dbContext.PurchaseOrders
+            .AsNoTracking()
+            .Where(po => po.Status == PurchaseOrderStatus.Approved
+                || po.Status == PurchaseOrderStatus.PartiallyReceived);
+
+        if (query.VendorId.HasValue)
+        {
+            dbQuery = dbQuery.Where(po => po.VendorId == query.VendorId.Value);
+        }
+
+        if (query.FromDate.HasValue)
+        {
+            dbQuery = dbQuery.Where(po => po.OrderDate >= query.FromDate.Value);
+        }
+
+        if (query.ToDate.HasValue)
+        {
+            dbQuery = dbQuery.Where(po => po.OrderDate <= query.ToDate.Value);
+        }
+
+        var totalCount = await dbQuery.CountAsync(cancellationToken);
+
+        var items = await dbQuery
+            .OrderBy(po => po.OrderDate)
+            .ThenBy(po => po.PoNumber)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(po => new OpenPurchaseOrderDto(
+                po.Id,
+                po.PoNumber,
+                po.VendorId,
+                po.Vendor!.Code,
+                po.Vendor.Name,
+                po.OrderDate,
+                po.Status.ToString(),
+                po.ApprovedAt,
+                po.Items.Sum(i => i.OrderedQty),
+                po.Items.Sum(i => i.ReceivedQty),
+                po.Items.Sum(i => i.OrderedQty > i.ReceivedQty ? i.OrderedQty - i.ReceivedQty : 0m),
+                po.Items
+                    .OrderBy(i => i.LineNo)
+                    .Select(i => new OpenPurchaseOrderItemDto(
+                        i.Id,
+                        i.LineNo,
+                        i.MaterialId,
+                        i.Material!.Code,
+                        i.Material.Description,
+                        i.WarehouseId,
+                        i.Warehouse!.Code,
+                        i.OrderedQty,
+                        i.ReceivedQty,
+                        i.OrderedQty > i.ReceivedQty ? i.OrderedQty - i.ReceivedQty : 0m,
+                        i.UnitPrice))
+                    .ToList()))
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+}
+
+public sealed class AuditLogRepository : IAuditLogRepository
+{
+    private readonly AppDbContext _dbContext;
+
+    public AuditLogRepository(AppDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    public async Task<(IReadOnlyList<AuditLogDto> Items, int TotalCount)> GetPagedAsync(
+        AuditLogQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var dbQuery = _dbContext.AuditLogs.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(query.EntityName))
+        {
+            var entityName = query.EntityName.Trim();
+            dbQuery = dbQuery.Where(x => EF.Functions.ILike(x.EntityName, entityName));
+        }
+
+        if (query.EntityId.HasValue)
+        {
+            dbQuery = dbQuery.Where(x => x.EntityId == query.EntityId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Action))
+        {
+            var action = query.Action.Trim();
+            dbQuery = dbQuery.Where(x => EF.Functions.ILike(x.Action, action));
+        }
+
+        if (query.UserId.HasValue)
+        {
+            dbQuery = dbQuery.Where(x => x.UserId == query.UserId.Value);
+        }
+
+        if (query.FromDate.HasValue)
+        {
+            var fromUtc = query.FromDate.Value.ToUniversalTime();
+            dbQuery = dbQuery.Where(x => x.Timestamp >= fromUtc);
+        }
+
+        if (query.ToDate.HasValue)
+        {
+            var toUtc = query.ToDate.Value.ToUniversalTime();
+            dbQuery = dbQuery.Where(x => x.Timestamp <= toUtc);
+        }
+
+        var totalCount = await dbQuery.CountAsync(cancellationToken);
+
+        var rows = await dbQuery
+            .OrderByDescending(x => x.Timestamp)
+            .ThenByDescending(x => x.Id)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(x => new
+            {
+                x.Id,
+                x.EntityName,
+                x.EntityId,
+                x.Action,
+                x.OldValues,
+                x.NewValues,
+                x.UserId,
+                x.Timestamp,
+                x.CreatedBy
+            })
+            .ToListAsync(cancellationToken);
+
+        var items = rows
+            .Select(r => new AuditLogDto(
+                r.Id,
+                r.EntityName,
+                r.EntityId,
+                r.Action,
+                ParseJson(r.OldValues),
+                ParseJson(r.NewValues),
+                r.UserId,
+                r.Timestamp,
+                r.CreatedBy))
+            .ToList();
+
+        return (items, totalCount);
+    }
+
+    private static JsonElement? ParseJson(string? rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson))
+        {
+            return null;
+        }
+
+        using var document = JsonDocument.Parse(rawJson);
+        return document.RootElement.Clone();
     }
 }
